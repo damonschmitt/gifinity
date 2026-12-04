@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.gifinity.domain.model.Gif
 import com.gifinity.domain.model.GifError
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
@@ -65,6 +66,7 @@ import com.gifinity.presentation.theme.GifinityTheme
 fun SearchRoute(
     isDarkTheme: Boolean,
     onToggleTheme: () -> Unit,
+    onGifClick: (Gif) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: SearchViewModel = hiltViewModel(),
 ) {
@@ -76,6 +78,7 @@ fun SearchRoute(
         isDarkTheme = isDarkTheme,
         onToggleTheme = onToggleTheme,
         onLoadMore = viewModel::loadMore,
+        onGifClick = onGifClick,
         modifier = modifier,
     )
 }
@@ -91,6 +94,7 @@ fun SearchScreen(
     isDarkTheme: Boolean,
     onToggleTheme: () -> Unit,
     onLoadMore: () -> Unit,
+    onGifClick: (Gif) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val systemBars = WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical).asPaddingValues()
@@ -164,7 +168,11 @@ fun SearchScreen(
                 items = displayGifs,
                 key = { it.id },
             ) { gif ->
-                GifGridItem(gif = gif, modifier = Modifier.padding(2.dp))
+                GifGridItem(
+                    gif = gif,
+                    onClick = { onGifClick(gif) },
+                    modifier = Modifier.padding(2.dp),
+                )
             }
 
             if (uiState.isLoadingMore) {
@@ -327,7 +335,7 @@ private fun GifError.toMessage(): String = when (this) {
 @Composable
 private fun SearchScreenLightPreview() {
     GifinityTheme(darkTheme = false) {
-        SearchScreen(uiState = SearchUiState(), onQueryChange = {}, isDarkTheme = false, onToggleTheme = {}, onLoadMore = {})
+        SearchScreen(uiState = SearchUiState(), onQueryChange = {}, isDarkTheme = false, onToggleTheme = {}, onLoadMore = {}, onGifClick = {})
     }
 }
 
@@ -335,7 +343,7 @@ private fun SearchScreenLightPreview() {
 @Composable
 private fun SearchScreenDarkPreview() {
     GifinityTheme(darkTheme = true) {
-        SearchScreen(uiState = SearchUiState(), onQueryChange = {}, isDarkTheme = true, onToggleTheme = {}, onLoadMore = {})
+        SearchScreen(uiState = SearchUiState(), onQueryChange = {}, isDarkTheme = true, onToggleTheme = {}, onLoadMore = {}, onGifClick = {})
     }
 }
 
@@ -349,6 +357,7 @@ private fun SearchScreenErrorLightPreview() {
             isDarkTheme = false,
             onToggleTheme = {},
             onLoadMore = {},
+            onGifClick = {},
         )
     }
 }
@@ -363,6 +372,7 @@ private fun SearchScreenErrorDarkPreview() {
             isDarkTheme = true,
             onToggleTheme = {},
             onLoadMore = {},
+            onGifClick = {},
         )
     }
 }
@@ -377,6 +387,7 @@ private fun SearchScreenResultsLightPreview() {
             isDarkTheme = false,
             onToggleTheme = {},
             onLoadMore = {},
+            onGifClick = {},
         )
     }
 }
@@ -391,6 +402,7 @@ private fun SearchScreenResultsDarkPreview() {
             isDarkTheme = true,
             onToggleTheme = {},
             onLoadMore = {},
+            onGifClick = {},
         )
     }
 }

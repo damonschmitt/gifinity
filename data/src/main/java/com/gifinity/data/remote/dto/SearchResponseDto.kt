@@ -20,6 +20,7 @@ data class PaginationDto(
 data class GifDto(
     @SerialName("id") val id: String,
     @SerialName("title") val title: String = "",
+    @SerialName("username") val username: String? = null,
     @SerialName("images") val images: ImagesDto = ImagesDto(),
 )
 

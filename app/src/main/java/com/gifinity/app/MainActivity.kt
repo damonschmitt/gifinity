@@ -12,7 +12,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gifinity.domain.model.ThemeMode
-import com.gifinity.presentation.search.SearchRoute
+import com.gifinity.presentation.navigation.GifinityNavHost
 import com.gifinity.presentation.theme.GifinityTheme
 import com.gifinity.presentation.theme.ThemeViewModel
 import dagger.hilt.android.AndroidEntryPoint
@@ -42,7 +42,7 @@ class MainActivity : ComponentActivity() {
             }
 
             GifinityTheme(darkTheme = darkTheme) {
-                SearchRoute(
+                GifinityNavHost(
                     isDarkTheme = darkTheme,
                     onToggleTheme = { themeViewModel.toggle(darkTheme) },
                 )
