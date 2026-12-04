@@ -1,10 +1,13 @@
 package com.gifinity.presentation.search
 
 import android.content.res.Configuration
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -14,7 +17,8 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -38,13 +42,17 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -52,6 +60,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -88,6 +97,11 @@ fun SearchRoute(
 private const val INITIAL_SHIMMER_COUNT = 8
 private const val PAGINATION_SHIMMER_COUNT = 4
 private const val LOAD_MORE_THRESHOLD = 6
+private const val CHROME_TOP_PADDING = 8
+private const val CHROME_MOTION_MS = 300
+
+private fun SearchUiState.isDiscoverCentered(): Boolean =
+    query.isBlank() && gifs.isEmpty() && !isInitialLoading
 
 @Composable
 fun SearchScreen(
@@ -106,6 +120,15 @@ fun SearchScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val displayGifs = uiState.gifs
     val loadMoreMessage = stringResource(R.string.error_load_more)
+    val isDiscoverCentered = uiState.isDiscoverCentered()
+    val density = LocalDensity.current
+    var chromeHeightPx by remember { mutableIntStateOf(0) }
+    val chromeBlockHeight = with(density) { chromeHeightPx.toDp() }
+    val chromeMotionDp = tween<Dp>(durationMillis = CHROME_MOTION_MS)
+
+    LaunchedEffect(isDiscoverCentered) {
+        gridState.scrollToItem(0)
+    }
 
     LaunchedEffect(uiState.isLoadingMore, uiState.error) {
         if (!uiState.isLoadingMore && uiState.error != null && uiState.gifs.isNotEmpty()) {
@@ -116,7 +139,15 @@ fun SearchScreen(
         }
     }
 
-    LaunchedEffect(gridState, uiState.hasMore, uiState.isLoadingMore, uiState.isInitialLoading, uiState.error) {
+    LaunchedEffect(
+        isDiscoverCentered,
+        gridState,
+        uiState.hasMore,
+        uiState.isLoadingMore,
+        uiState.isInitialLoading,
+        uiState.error,
+    ) {
+        if (isDiscoverCentered) return@LaunchedEffect
         snapshotFlow {
             val layoutInfo = gridState.layoutInfo
             val total = layoutInfo.totalItemsCount
@@ -150,62 +181,85 @@ fun SearchScreen(
             .pointerInput(Unit) { detectTapGestures { focusManager.clearFocus() } }
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
     ) {
-        LazyVerticalGrid(
-            state = gridState,
-            columns = GridCells.Adaptive(minSize = 148.dp),
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = systemBars.calculateTopPadding() + 8.dp,
-                bottom = systemBars.calculateBottomPadding() + 8.dp,
-            ),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            item(key = "header", span = { GridItemSpan(maxLineSpan) }) {
-                SearchHeader(isDarkTheme = isDarkTheme, onToggleTheme = onToggleTheme)
-            }
-            item(key = "search_bar", span = { GridItemSpan(maxLineSpan) }) {
-                SearchBar(query = uiState.query, onQueryChange = onQueryChange)
-            }
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val layoutInsets = WindowInsets.safeDrawing
+                .only(WindowInsetsSides.Vertical)
+                .union(WindowInsets.ime)
+                .asPaddingValues()
+            val layoutTop = layoutInsets.calculateTopPadding()
+            val layoutBottom = layoutInsets.calculateBottomPadding()
+            val contentHeight = (maxHeight - layoutTop - layoutBottom).coerceAtLeast(0.dp)
+            val activeTopPadding = systemBars.calculateTopPadding() + CHROME_TOP_PADDING.dp
+            val centeredTopPadding = layoutTop + (contentHeight - chromeBlockHeight).coerceAtLeast(0.dp) / 2
 
-            if (uiState.isInitialLoading && uiState.gifs.isEmpty()) {
-                items(
-                    count = INITIAL_SHIMMER_COUNT,
-                    key = { "initial_shimmer_$it" },
-                ) {
-                    ShimmerBox(
+            val gridTopPadding by animateDpAsState(
+                targetValue = if (isDiscoverCentered) centeredTopPadding else activeTopPadding,
+                animationSpec = chromeMotionDp,
+                label = "searchGridTopPadding",
+            )
+
+            LazyVerticalGrid(
+                state = gridState,
+                columns = GridCells.Adaptive(minSize = 148.dp),
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = gridTopPadding,
+                    bottom = systemBars.calculateBottomPadding() + CHROME_TOP_PADDING.dp,
+                ),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                item(key = "search_chrome", span = { GridItemSpan(maxLineSpan) }) {
+                    SearchChrome(
+                        query = uiState.query,
+                        onQueryChange = onQueryChange,
+                        isDarkTheme = isDarkTheme,
+                        onToggleTheme = onToggleTheme,
                         modifier = Modifier
-                            .padding(2.dp)
                             .fillMaxWidth()
-                            .aspectRatio(GifGridCellAspectRatio),
+                            .onSizeChanged { chromeHeightPx = it.height },
                     )
                 }
-            }
 
-            items(
-                items = displayGifs,
-                key = { it.id },
-            ) { gif ->
-                GifGridItem(
-                    gif = gif,
-                    onClick = { onGifClick(gif) },
-                    modifier = Modifier.padding(2.dp),
-                )
-            }
+                if (uiState.isInitialLoading && uiState.gifs.isEmpty()) {
+                    items(
+                        count = INITIAL_SHIMMER_COUNT,
+                        key = { "initial_shimmer_$it" },
+                    ) {
+                        ShimmerBox(
+                            modifier = Modifier
+                                .padding(2.dp)
+                                .fillMaxWidth()
+                                .aspectRatio(GifGridCellAspectRatio),
+                        )
+                    }
+                }
 
-            if (uiState.isLoadingMore) {
                 items(
-                    count = PAGINATION_SHIMMER_COUNT,
-                    key = { "pagination_shimmer_$it" },
-                ) {
-                    ShimmerBox(
-                        modifier = Modifier
-                            .padding(2.dp)
-                            .fillMaxWidth()
-                            .aspectRatio(GifGridCellAspectRatio),
+                    items = displayGifs,
+                    key = { it.id },
+                ) { gif ->
+                    GifGridItem(
+                        gif = gif,
+                        onClick = { onGifClick(gif) },
+                        modifier = Modifier.padding(2.dp),
                     )
+                }
+
+                if (uiState.isLoadingMore) {
+                    items(
+                        count = PAGINATION_SHIMMER_COUNT,
+                        key = { "pagination_shimmer_$it" },
+                    ) {
+                        ShimmerBox(
+                            modifier = Modifier
+                                .padding(2.dp)
+                                .fillMaxWidth()
+                                .aspectRatio(GifGridCellAspectRatio),
+                        )
+                    }
                 }
             }
         }
@@ -232,6 +286,23 @@ fun SearchScreen(
                 .align(Alignment.BottomCenter)
                 .padding(bottom = systemBars.calculateBottomPadding()),
         )
+    }
+}
+
+@Composable
+private fun SearchChrome(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    isDarkTheme: Boolean,
+    onToggleTheme: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        SearchHeader(isDarkTheme = isDarkTheme, onToggleTheme = onToggleTheme)
+        SearchBar(query = query, onQueryChange = onQueryChange)
     }
 }
 
@@ -275,11 +346,6 @@ private fun SearchBar(
 ) {
     val focusManager = LocalFocusManager.current
     val colors = MaterialTheme.colorScheme
-
-    val isImeVisible = WindowInsets.isImeVisible
-    LaunchedEffect(isImeVisible) {
-        if (!isImeVisible) focusManager.clearFocus()
-    }
 
     TextField(
         value = query,
@@ -364,7 +430,7 @@ private fun GifError.toMessage(): String = when (this) {
     is GifError.Unknown -> stringResource(R.string.error_unknown)
 }
 
-@Preview(name = "Light", showBackground = true)
+@Preview(name = "Discover - Light", showBackground = true)
 @Composable
 private fun SearchScreenLightPreview() {
     GifinityTheme(darkTheme = false) {
@@ -372,7 +438,7 @@ private fun SearchScreenLightPreview() {
     }
 }
 
-@Preview(name = "Dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "Discover - Dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun SearchScreenDarkPreview() {
     GifinityTheme(darkTheme = true) {
@@ -410,29 +476,14 @@ private fun SearchScreenErrorDarkPreview() {
     }
 }
 
-@Preview(name = "Results - Light", showBackground = true)
+@Preview(name = "Loading - Light", showBackground = true)
 @Composable
-private fun SearchScreenResultsLightPreview() {
+private fun SearchScreenLoadingLightPreview() {
     GifinityTheme(darkTheme = false) {
         SearchScreen(
-            uiState = SearchUiState(query = "cats", gifs = previewSearchGifs()),
+            uiState = SearchUiState(query = "cats", isInitialLoading = true),
             onQueryChange = {},
             isDarkTheme = false,
-            onToggleTheme = {},
-            onLoadMore = {},
-            onGifClick = {},
-        )
-    }
-}
-
-@Preview(name = "Results - Dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Composable
-private fun SearchScreenResultsDarkPreview() {
-    GifinityTheme(darkTheme = true) {
-        SearchScreen(
-            uiState = SearchUiState(query = "cats", gifs = previewSearchGifs()),
-            onQueryChange = {},
-            isDarkTheme = true,
             onToggleTheme = {},
             onLoadMore = {},
             onGifClick = {},
