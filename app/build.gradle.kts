@@ -28,9 +28,9 @@ android {
 
     buildTypes {
         release {
+            // AGP 9.3+: optimization.enable replaces legacy isMinifyEnabled + isShrinkResources (R8 + resource shrink).
             optimization {
                 enable = true
-                packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
             }
         }
     }
