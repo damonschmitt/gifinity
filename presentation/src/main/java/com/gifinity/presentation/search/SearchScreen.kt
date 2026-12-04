@@ -254,6 +254,21 @@ private fun SearchBar(
         leadingIcon = {
             Icon(painter = painterResource(R.drawable.ic_search), contentDescription = null)
         },
+        trailingIcon = {
+            if (query.isNotEmpty()) {
+                IconButton(
+                    onClick = {
+                        onQueryChange("")
+                        focusManager.clearFocus()
+                    },
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_clear),
+                        contentDescription = stringResource(R.string.clear_search),
+                    )
+                }
+            }
+        },
         singleLine = true,
         shape = RoundedCornerShape(percent = 50),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -268,6 +283,8 @@ private fun SearchBar(
             cursorColor = colors.onSurface,
             focusedLeadingIconColor = colors.onSurfaceVariant,
             unfocusedLeadingIconColor = colors.onSurfaceVariant,
+            focusedTrailingIconColor = colors.onSurfaceVariant,
+            unfocusedTrailingIconColor = colors.onSurfaceVariant,
             focusedPlaceholderColor = colors.onSurfaceVariant,
             unfocusedPlaceholderColor = colors.onSurfaceVariant,
         ),
