@@ -3,6 +3,7 @@ package com.gifinity.data.remote.dto
 import com.gifinity.domain.model.Gif
 
 fun GifDto.toDomainOrNull(): Gif? {
+    if (id.isBlank()) return null
     val preview = images.fixedWidth ?: images.original ?: return null
     val previewUrl = preview.url ?: return null
     return Gif(

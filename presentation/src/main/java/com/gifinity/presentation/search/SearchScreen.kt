@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.isImeVisible
@@ -21,7 +22,9 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -34,6 +37,9 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -50,6 +56,8 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gifinity.domain.model.GifError
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import com.gifinity.presentation.R
 import com.gifinity.presentation.theme.GifinityTheme
 
@@ -67,9 +75,14 @@ fun SearchRoute(
         onQueryChange = viewModel::onQueryChange,
         isDarkTheme = isDarkTheme,
         onToggleTheme = onToggleTheme,
+        onLoadMore = viewModel::loadMore,
         modifier = modifier,
     )
 }
+
+private const val INITIAL_SHIMMER_COUNT = 8
+private const val PAGINATION_SHIMMER_COUNT = 4
+private const val LOAD_MORE_THRESHOLD = 6
 
 @Composable
 fun SearchScreen(
@@ -77,10 +90,34 @@ fun SearchScreen(
     onQueryChange: (String) -> Unit,
     isDarkTheme: Boolean,
     onToggleTheme: () -> Unit,
+    onLoadMore: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val systemBars = WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical).asPaddingValues()
     val focusManager = LocalFocusManager.current
+    val gridState = rememberSaveable(saver = LazyGridState.Saver) { LazyGridState() }
+    val displayGifs = remember(uiState.gifs) { uiState.gifs.distinctBy { it.id } }
+
+    LaunchedEffect(gridState, uiState.hasMore, uiState.isLoadingMore, uiState.isInitialLoading) {
+        snapshotFlow {
+            val layoutInfo = gridState.layoutInfo
+            val total = layoutInfo.totalItemsCount
+            if (total == 0) return@snapshotFlow -1
+            layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+        }
+            .distinctUntilChanged()
+            .collect { lastVisible ->
+                if (lastVisible < 0) return@collect
+                val total = gridState.layoutInfo.totalItemsCount
+                if (lastVisible >= total - LOAD_MORE_THRESHOLD &&
+                    uiState.hasMore &&
+                    !uiState.isLoadingMore &&
+                    !uiState.isInitialLoading
+                ) {
+                    onLoadMore()
+                }
+            }
+    }
 
     Box(
         modifier = modifier
@@ -90,7 +127,8 @@ fun SearchScreen(
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
     ) {
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = 160.dp),
+            state = gridState,
+            columns = GridCells.Adaptive(minSize = 148.dp),
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = 16.dp,
@@ -98,8 +136,8 @@ fun SearchScreen(
                 top = systemBars.calculateTopPadding() + 8.dp,
                 bottom = systemBars.calculateBottomPadding() + 8.dp,
             ),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item(key = "header", span = { GridItemSpan(maxLineSpan) }) {
                 SearchHeader(isDarkTheme = isDarkTheme, onToggleTheme = onToggleTheme)
@@ -107,11 +145,46 @@ fun SearchScreen(
             item(key = "search_bar", span = { GridItemSpan(maxLineSpan) }) {
                 SearchBar(query = uiState.query, onQueryChange = onQueryChange)
             }
+
+            if (uiState.isInitialLoading && uiState.gifs.isEmpty()) {
+                items(
+                    count = INITIAL_SHIMMER_COUNT,
+                    key = { "initial_shimmer_$it" },
+                ) {
+                    ShimmerBox(
+                        modifier = Modifier
+                            .padding(2.dp)
+                            .fillMaxWidth()
+                            .aspectRatio(GifGridCellAspectRatio),
+                    )
+                }
+            }
+
+            items(
+                items = displayGifs,
+                key = { it.id },
+            ) { gif ->
+                GifGridItem(gif = gif, modifier = Modifier.padding(2.dp))
+            }
+
+            if (uiState.isLoadingMore) {
+                items(
+                    count = PAGINATION_SHIMMER_COUNT,
+                    key = { "pagination_shimmer_$it" },
+                ) {
+                    ShimmerBox(
+                        modifier = Modifier
+                            .padding(2.dp)
+                            .fillMaxWidth()
+                            .aspectRatio(GifGridCellAspectRatio),
+                    )
+                }
+            }
         }
 
-        uiState.error?.let { error ->
+        if (uiState.error != null && uiState.gifs.isEmpty()) {
             ErrorState(
-                message = error.toMessage(),
+                message = uiState.error.toMessage(),
                 modifier = Modifier
                     .align(Alignment.Center)
                     .padding(horizontal = 32.dp),
@@ -237,7 +310,7 @@ private fun GifError.toMessage(): String = when (this) {
 @Composable
 private fun SearchScreenLightPreview() {
     GifinityTheme(darkTheme = false) {
-        SearchScreen(uiState = SearchUiState(), onQueryChange = {}, isDarkTheme = false, onToggleTheme = {})
+        SearchScreen(uiState = SearchUiState(), onQueryChange = {}, isDarkTheme = false, onToggleTheme = {}, onLoadMore = {})
     }
 }
 
@@ -245,7 +318,7 @@ private fun SearchScreenLightPreview() {
 @Composable
 private fun SearchScreenDarkPreview() {
     GifinityTheme(darkTheme = true) {
-        SearchScreen(uiState = SearchUiState(), onQueryChange = {}, isDarkTheme = true, onToggleTheme = {})
+        SearchScreen(uiState = SearchUiState(), onQueryChange = {}, isDarkTheme = true, onToggleTheme = {}, onLoadMore = {})
     }
 }
 
@@ -258,6 +331,7 @@ private fun SearchScreenErrorLightPreview() {
             onQueryChange = {},
             isDarkTheme = false,
             onToggleTheme = {},
+            onLoadMore = {},
         )
     }
 }
@@ -271,6 +345,35 @@ private fun SearchScreenErrorDarkPreview() {
             onQueryChange = {},
             isDarkTheme = true,
             onToggleTheme = {},
+            onLoadMore = {},
+        )
+    }
+}
+
+@Preview(name = "Results - Light", showBackground = true)
+@Composable
+private fun SearchScreenResultsLightPreview() {
+    GifinityTheme(darkTheme = false) {
+        SearchScreen(
+            uiState = SearchUiState(query = "cats", gifs = previewSearchGifs()),
+            onQueryChange = {},
+            isDarkTheme = false,
+            onToggleTheme = {},
+            onLoadMore = {},
+        )
+    }
+}
+
+@Preview(name = "Results - Dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SearchScreenResultsDarkPreview() {
+    GifinityTheme(darkTheme = true) {
+        SearchScreen(
+            uiState = SearchUiState(query = "cats", gifs = previewSearchGifs()),
+            onQueryChange = {},
+            isDarkTheme = true,
+            onToggleTheme = {},
+            onLoadMore = {},
         )
     }
 }

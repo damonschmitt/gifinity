@@ -17,9 +17,12 @@ class GifRepositoryImpl @Inject constructor(
     override suspend fun searchGifs(query: String, offset: Int, limit: Int): Result<GifPage> =
         try {
             val response = api.search(query = query, limit = limit, offset = offset)
+            val gifs = response.data
+                .mapNotNull { it.toDomainOrNull() }
+                .distinctBy { it.id }
             Result.success(
                 GifPage(
-                    gifs = response.data.mapNotNull { it.toDomainOrNull() },
+                    gifs = gifs,
                     offset = response.pagination.offset,
                     totalCount = response.pagination.totalCount,
                 ),

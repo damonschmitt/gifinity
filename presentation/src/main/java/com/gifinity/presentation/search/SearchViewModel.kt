@@ -1,8 +1,8 @@
 package com.gifinity.presentation.search
 
-import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.gifinity.domain.model.Gif
 import com.gifinity.domain.model.GifError
 import com.gifinity.domain.usecase.SearchGifsUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 
 @OptIn(FlowPreview::class)
@@ -28,6 +30,8 @@ class SearchViewModel @Inject constructor(
     val uiState: StateFlow<SearchUiState> = _uiState.asStateFlow()
 
     private val query = MutableStateFlow("")
+
+    private val loadMoreMutex = Mutex()
 
     init {
         viewModelScope.launch {
@@ -44,33 +48,111 @@ class SearchViewModel @Inject constructor(
         query.value = newQuery
     }
 
+    fun loadMore() {
+        val state = _uiState.value
+        if (!state.hasMore || state.isLoadingMore || state.isInitialLoading) return
+        val queryText = state.query.trim()
+        if (queryText.isEmpty() || state.gifs.isEmpty()) return
+
+        val offsetAtRequest = state.nextOffset
+        val activeQuery = queryText
+
+        _uiState.update { it.copy(isLoadingMore = true, error = null) }
+
+        viewModelScope.launch {
+            loadMoreMutex.withLock {
+                val current = _uiState.value
+                if (
+                    current.query.trim() != activeQuery ||
+                    current.nextOffset != offsetAtRequest ||
+                    !current.hasMore ||
+                    current.isInitialLoading
+                ) {
+                    if (current.isLoadingMore) {
+                        _uiState.update { it.copy(isLoadingMore = false) }
+                    }
+                    return@withLock
+                }
+
+                searchGifs(activeQuery, offset = offsetAtRequest)
+                    .onSuccess { page ->
+                        _uiState.update {
+                            it.copy(
+                                isLoadingMore = false,
+                                gifs = uniqueGifs(mergeGifs(it.gifs, page.gifs)),
+                                nextOffset = page.nextOffset,
+                                hasMore = page.hasMore,
+                                error = null,
+                            )
+                        }
+                    }
+                    .onFailure { throwable ->
+                        val error = throwable as? GifError ?: GifError.Unknown(throwable)
+                        _uiState.update { it.copy(isLoadingMore = false, error = error) }
+                    }
+            }
+        }
+    }
+
     private suspend fun search(query: String) {
         if (query.isEmpty()) {
-            _uiState.update { it.copy(isLoading = false, gifs = emptyList(), error = null) }
+            _uiState.update {
+                it.copy(
+                    isInitialLoading = false,
+                    isLoadingMore = false,
+                    gifs = emptyList(),
+                    nextOffset = 0,
+                    hasMore = false,
+                    error = null,
+                )
+            }
             return
         }
 
-        Log.d(TAG, "Searching '$query'")
-        _uiState.update { it.copy(isLoading = true, error = null) }
+        _uiState.update {
+            it.copy(
+                isInitialLoading = true,
+                isLoadingMore = false,
+                gifs = emptyList(),
+                nextOffset = 0,
+                hasMore = false,
+                error = null,
+            )
+        }
 
         searchGifs(query)
             .onSuccess { page ->
-                Log.d(
-                    TAG,
-                    "'$query' -> ${page.gifs.size} of ${page.totalCount}, " +
-                        "hasMore=${page.hasMore}, first=${page.gifs.firstOrNull()?.previewUrl}",
-                )
-                _uiState.update { it.copy(isLoading = false, gifs = page.gifs) }
+                _uiState.update {
+                    it.copy(
+                        isInitialLoading = false,
+                        gifs = uniqueGifs(page.gifs),
+                        nextOffset = page.nextOffset,
+                        hasMore = page.hasMore,
+                        error = null,
+                    )
+                }
             }
             .onFailure { throwable ->
                 val error = throwable as? GifError ?: GifError.Unknown(throwable)
-                Log.w(TAG, "'$query' failed: ${error::class.simpleName}", throwable)
-                _uiState.update { it.copy(isLoading = false, gifs = emptyList(), error = error) }
+                _uiState.update {
+                    it.copy(
+                        isInitialLoading = false,
+                        gifs = emptyList(),
+                        nextOffset = 0,
+                        hasMore = false,
+                        error = error,
+                    )
+                }
             }
     }
 
+    private fun mergeGifs(existing: List<Gif>, newPage: List<Gif>): List<Gif> =
+        existing + newPage
+
+    private fun uniqueGifs(gifs: List<Gif>): List<Gif> =
+        gifs.distinctBy { it.id }
+
     private companion object {
-        const val TAG = "GifSearch"
         const val DEBOUNCE_MILLIS = 400L
     }
 }
