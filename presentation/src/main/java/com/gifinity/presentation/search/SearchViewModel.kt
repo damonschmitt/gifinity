@@ -48,6 +48,12 @@ class SearchViewModel @Inject constructor(
         query.value = newQuery
     }
 
+    fun clearLoadMoreError() {
+        _uiState.update { state ->
+            if (state.error == null || state.gifs.isEmpty()) state else state.copy(error = null)
+        }
+    }
+
     fun loadMore() {
         val state = _uiState.value
         if (!state.hasMore || state.isLoadingMore || state.isInitialLoading) return

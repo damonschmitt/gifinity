@@ -30,12 +30,15 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -56,6 +59,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gifinity.domain.model.Gif
 import com.gifinity.domain.model.GifError
 import com.gifinity.presentation.R
+import com.gifinity.presentation.theme.GifinitySnackbarHost
 import com.gifinity.presentation.theme.GifinityTheme
 import kotlinx.coroutines.flow.distinctUntilChanged
 
@@ -75,6 +79,7 @@ fun SearchRoute(
         isDarkTheme = isDarkTheme,
         onToggleTheme = onToggleTheme,
         onLoadMore = viewModel::loadMore,
+        onClearLoadMoreError = viewModel::clearLoadMoreError,
         onGifClick = onGifClick,
         modifier = modifier,
     )
@@ -93,13 +98,25 @@ fun SearchScreen(
     onLoadMore: () -> Unit,
     onGifClick: (Gif) -> Unit,
     modifier: Modifier = Modifier,
+    onClearLoadMoreError: () -> Unit = {},
 ) {
     val systemBars = WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical).asPaddingValues()
     val focusManager = LocalFocusManager.current
     val gridState = rememberSaveable(saver = LazyGridState.Saver) { LazyGridState() }
+    val snackbarHostState = remember { SnackbarHostState() }
     val displayGifs = uiState.gifs
+    val loadMoreMessage = stringResource(R.string.error_load_more)
 
-    LaunchedEffect(gridState, uiState.hasMore, uiState.isLoadingMore, uiState.isInitialLoading) {
+    LaunchedEffect(uiState.isLoadingMore, uiState.error) {
+        if (!uiState.isLoadingMore && uiState.error != null && uiState.gifs.isNotEmpty()) {
+            snackbarHostState.showSnackbar(
+                message = loadMoreMessage,
+                duration = SnackbarDuration.Short,
+            )
+        }
+    }
+
+    LaunchedEffect(gridState, uiState.hasMore, uiState.isLoadingMore, uiState.isInitialLoading, uiState.error) {
         snapshotFlow {
             val layoutInfo = gridState.layoutInfo
             val total = layoutInfo.totalItemsCount
@@ -110,10 +127,15 @@ fun SearchScreen(
             .collect { lastVisible ->
                 if (lastVisible < 0) return@collect
                 val total = gridState.layoutInfo.totalItemsCount
-                if (lastVisible >= total - LOAD_MORE_THRESHOLD &&
-                    uiState.hasMore &&
+                val nearEnd = lastVisible >= total - LOAD_MORE_THRESHOLD
+                if (!nearEnd) {
+                    if (uiState.error != null && uiState.gifs.isNotEmpty()) onClearLoadMoreError()
+                    return@collect
+                }
+                if (uiState.hasMore &&
                     !uiState.isLoadingMore &&
-                    !uiState.isInitialLoading
+                    !uiState.isInitialLoading &&
+                    uiState.error == null
                 ) {
                     onLoadMore()
                 }
@@ -195,6 +217,14 @@ fun SearchScreen(
                     .padding(horizontal = 32.dp),
             )
         }
+
+        GifinitySnackbarHost(
+            hostState = snackbarHostState,
+            isError = true,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = systemBars.calculateBottomPadding()),
+        )
     }
 }
 

@@ -19,7 +19,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -42,6 +41,7 @@ import coil.size.Size
 import com.gifinity.domain.model.Gif
 import com.gifinity.presentation.R
 import com.gifinity.presentation.search.ShimmerBox
+import com.gifinity.presentation.theme.GifinitySnackbarHost
 import com.gifinity.presentation.theme.GifinityTheme
 import kotlinx.coroutines.launch
 
@@ -85,7 +85,7 @@ fun GifDetailScreen(
                 ),
             )
         },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = { GifinitySnackbarHost(snackbarHostState) },
         containerColor = MaterialTheme.colorScheme.background,
     ) { innerPadding ->
         Column(
