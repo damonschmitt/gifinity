@@ -23,4 +23,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "Gifinity"
-include(":app")
+include(":app", ":presentation", ":domain", ":data")
