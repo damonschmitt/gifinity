@@ -57,4 +57,7 @@ dependencies {
     implementation(libs.hilt.android)
     add("ksp", libs.kotlin.metadata.jvm)
     add("ksp", libs.hilt.compiler)
+    testImplementation(libs.junit)
+    testImplementation(libs.mockk)
+    testImplementation(libs.kotlinx.coroutines.test)
 }

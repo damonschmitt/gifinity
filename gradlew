@@ -114,7 +114,13 @@ case "$( uname )" in                #(
   NONSTOP* )        nonstop=true ;;
 esac
 
-
+# macOS: Terminal often has no JAVA_HOME; Android Studio ships a JBR.
+if [ -z "$JAVA_HOME" ] && [ "$darwin" = true ]; then
+    if [ -d "/Applications/Android Studio.app/Contents/jbr/Contents/Home" ]; then
+        JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
+        export JAVA_HOME
+    fi
+fi
 
 # Determine the Java command to use to start the JVM.
 if [ -n "$JAVA_HOME" ] ; then

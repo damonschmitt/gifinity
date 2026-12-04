@@ -52,4 +52,7 @@ dependencies {
     add("ksp", libs.kotlin.metadata.jvm)
     add("ksp", libs.hilt.compiler)
     debugImplementation(libs.androidx.compose.ui.tooling)
+    testImplementation(libs.junit)
+    testImplementation(libs.mockk)
+    testImplementation(libs.kotlinx.coroutines.test)
 }

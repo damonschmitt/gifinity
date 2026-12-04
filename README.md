@@ -54,3 +54,28 @@ It also only knows about `domain`. It never talks to `data` directly, so the scr
 `app` is the thin shell that turns everything into an app you can install. It's where the app starts.
 
 It's the only module that knows about all the others, because its job is to connect them. `presentation` asks for GIFs, `data` knows how to get them, and `app` introduces the two so they never have to know about each other.
+
+## Unit tests
+
+Automated checks for search behaviour (nine tests).
+
+### Where
+
+- `**data**` — [`data/src/test/java/com/gifinity/data/repository/`](data/src/test/java/com/gifinity/data/repository/)
+- `**presentation**` — [`presentation/src/test/java/com/gifinity/presentation/search/`](presentation/src/test/java/com/gifinity/presentation/search/)
+
+### What they cover
+
+**Giphy layer (`data`):** turning API responses into GIFs (and dropping bad entries), no internet vs server errors.
+
+**Search flow (`presentation`):** debounced search, load more / end of list, errors when loading more (existing GIFs stay), offline blocking search and load more.
+
+### How to run
+
+From the project root:
+
+```bash
+./gradlew :data:testDebugUnitTest :presentation:testDebugUnitTest
+```
+
+In Android Studio: open either test folder above, right-click it, **Run tests**.
