@@ -133,6 +133,7 @@ fun SearchScreen(
                     return@collect
                 }
                 if (uiState.hasMore &&
+                    uiState.isOnline &&
                     !uiState.isLoadingMore &&
                     !uiState.isInitialLoading &&
                     uiState.error == null
@@ -209,9 +210,15 @@ fun SearchScreen(
             }
         }
 
-        if (uiState.error != null && uiState.gifs.isEmpty()) {
+        if (uiState.gifs.isEmpty() &&
+            (uiState.error != null || (!uiState.isOnline && uiState.query.isNotBlank()))
+        ) {
+            val message = when {
+                uiState.error != null -> uiState.error.toMessage()
+                else -> stringResource(R.string.error_no_internet)
+            }
             ErrorState(
-                message = uiState.error.toMessage(),
+                message = message,
                 modifier = Modifier
                     .align(Alignment.Center)
                     .padding(horizontal = 32.dp),

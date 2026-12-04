@@ -11,4 +11,5 @@ data class SearchUiState(
     val isLoadingMore: Boolean = false,
     val hasMore: Boolean = false,
     val error: GifError? = null,
+    val isOnline: Boolean = true,
 )

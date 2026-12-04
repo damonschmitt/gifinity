@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.gifinity.domain.model.Gif
 import com.gifinity.domain.model.GifError
+import com.gifinity.domain.repository.NetworkMonitor
 import com.gifinity.domain.usecase.SearchGifsUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,6 +25,7 @@ private val SearchDebounce = 400.milliseconds
 @HiltViewModel
 class SearchViewModel @Inject constructor(
     private val searchGifs: SearchGifsUseCase,
+    private val networkMonitor: NetworkMonitor,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SearchUiState())
@@ -34,6 +36,11 @@ class SearchViewModel @Inject constructor(
     private val loadMoreMutex = Mutex()
 
     init {
+        viewModelScope.launch {
+            networkMonitor.isOnline.collect { online ->
+                _uiState.update { state -> applyConnectivityChange(state, online) }
+            }
+        }
         viewModelScope.launch {
             query
                 .debounce(SearchDebounce)
@@ -60,6 +67,10 @@ class SearchViewModel @Inject constructor(
         val offsetAtRequest = state.nextOffset
         val activeQuery = state.query.trim()
         if (activeQuery.isEmpty() || state.gifs.isEmpty()) return
+        if (!networkMonitor.isOnline.value) {
+            _uiState.update { it.copy(isLoadingMore = false, error = GifError.NoInternet()) }
+            return
+        }
 
         _uiState.update { it.copy(isLoadingMore = true, error = null) }
 
@@ -113,6 +124,20 @@ class SearchViewModel @Inject constructor(
             return
         }
 
+        if (!networkMonitor.isOnline.value) {
+            _uiState.update {
+                it.copy(
+                    isInitialLoading = false,
+                    isLoadingMore = false,
+                    gifs = emptyList(),
+                    nextOffset = 0,
+                    hasMore = false,
+                    error = GifError.NoInternet(),
+                )
+            }
+            return
+        }
+
         _uiState.update {
             it.copy(
                 isInitialLoading = true,
@@ -151,4 +176,17 @@ class SearchViewModel @Inject constructor(
     }
 
     private fun uniqueGifs(gifs: List<Gif>) = gifs.distinctBy { it.id }
+
+    private fun applyConnectivityChange(state: SearchUiState, online: Boolean): SearchUiState {
+        var next = state.copy(isOnline = online)
+        if (!online) {
+            next = next.copy(isInitialLoading = false, isLoadingMore = false)
+            if (next.gifs.isEmpty() && next.query.trim().isNotEmpty()) {
+                next = next.copy(error = GifError.NoInternet())
+            }
+        } else if (next.error is GifError.NoInternet) {
+            next = next.copy(error = null)
+        }
+        return next
+    }
 }
