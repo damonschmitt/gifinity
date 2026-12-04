@@ -8,12 +8,16 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.gifinity.domain.model.ThemeMode
 import com.gifinity.domain.repository.ThemeRepository
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import javax.inject.Inject
 
 private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
 
-class ThemeRepositoryImpl(context: Context) : ThemeRepository {
+class ThemeRepositoryImpl @Inject constructor(
+    @ApplicationContext context: Context,
+) : ThemeRepository {
 
     private val dataStore = context.applicationContext.settingsDataStore
 

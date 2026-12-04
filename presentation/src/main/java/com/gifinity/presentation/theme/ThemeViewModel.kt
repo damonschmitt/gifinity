@@ -1,18 +1,18 @@
 package com.gifinity.presentation.theme
 
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
 import com.gifinity.domain.model.ThemeMode
 import com.gifinity.domain.repository.ThemeRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import javax.inject.Inject
 
-class ThemeViewModel(
+@HiltViewModel
+class ThemeViewModel @Inject constructor(
     private val themeRepository: ThemeRepository,
 ) : ViewModel() {
 
@@ -25,12 +25,6 @@ class ThemeViewModel(
     fun toggle(isCurrentlyDark: Boolean) {
         viewModelScope.launch {
             themeRepository.setThemeMode(if (isCurrentlyDark) ThemeMode.LIGHT else ThemeMode.DARK)
-        }
-    }
-
-    companion object {
-        fun factory(themeRepository: ThemeRepository): ViewModelProvider.Factory = viewModelFactory {
-            initializer { ThemeViewModel(themeRepository) }
         }
     }
 }

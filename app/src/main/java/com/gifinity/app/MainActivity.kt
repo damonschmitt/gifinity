@@ -11,17 +11,16 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.gifinity.data.repository.ThemeRepositoryImpl
 import com.gifinity.domain.model.ThemeMode
-import com.gifinity.presentation.search.SearchScreen
+import com.gifinity.presentation.search.SearchRoute
 import com.gifinity.presentation.theme.GifinityTheme
 import com.gifinity.presentation.theme.ThemeViewModel
+import dagger.hilt.android.AndroidEntryPoint
 
+@AndroidEntryPoint
 class MainActivity : ComponentActivity() {
 
-    private val themeViewModel: ThemeViewModel by viewModels {
-        ThemeViewModel.factory(ThemeRepositoryImpl(applicationContext))
-    }
+    private val themeViewModel: ThemeViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -43,7 +42,7 @@ class MainActivity : ComponentActivity() {
             }
 
             GifinityTheme(darkTheme = darkTheme) {
-                SearchScreen(
+                SearchRoute(
                     isDarkTheme = darkTheme,
                     onToggleTheme = { themeViewModel.toggle(darkTheme) },
                 )

@@ -2,7 +2,11 @@ package com.gifinity.presentation.search
 
 import android.content.res.Configuration
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -10,6 +14,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -17,45 +22,100 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.gifinity.domain.model.GifError
 import com.gifinity.presentation.R
 import com.gifinity.presentation.theme.GifinityTheme
 
 @Composable
+fun SearchRoute(
+    isDarkTheme: Boolean,
+    onToggleTheme: () -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: SearchViewModel = hiltViewModel(),
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    SearchScreen(
+        uiState = uiState,
+        onQueryChange = viewModel::onQueryChange,
+        isDarkTheme = isDarkTheme,
+        onToggleTheme = onToggleTheme,
+        modifier = modifier,
+    )
+}
+
+@Composable
 fun SearchScreen(
+    uiState: SearchUiState,
+    onQueryChange: (String) -> Unit,
     isDarkTheme: Boolean,
     onToggleTheme: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val systemBars = WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical).asPaddingValues()
+    val focusManager = LocalFocusManager.current
 
-    LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 160.dp),
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
+            .pointerInput(Unit) { detectTapGestures { focusManager.clearFocus() } }
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
-        contentPadding = PaddingValues(
-            start = 16.dp,
-            end = 16.dp,
-            top = systemBars.calculateTopPadding() + 8.dp,
-            bottom = systemBars.calculateBottomPadding() + 8.dp,
-        ),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        item(key = "header", span = { GridItemSpan(maxLineSpan) }) {
-            SearchHeader(isDarkTheme = isDarkTheme, onToggleTheme = onToggleTheme)
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(minSize = 160.dp),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = systemBars.calculateTopPadding() + 8.dp,
+                bottom = systemBars.calculateBottomPadding() + 8.dp,
+            ),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            item(key = "header", span = { GridItemSpan(maxLineSpan) }) {
+                SearchHeader(isDarkTheme = isDarkTheme, onToggleTheme = onToggleTheme)
+            }
+            item(key = "search_bar", span = { GridItemSpan(maxLineSpan) }) {
+                SearchBar(query = uiState.query, onQueryChange = onQueryChange)
+            }
+        }
+
+        uiState.error?.let { error ->
+            ErrorState(
+                message = error.toMessage(),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(horizontal = 32.dp),
+            )
         }
     }
 }
@@ -92,11 +152,92 @@ private fun SearchHeader(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SearchBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val focusManager = LocalFocusManager.current
+    val colors = MaterialTheme.colorScheme
+
+    val isImeVisible = WindowInsets.isImeVisible
+    LaunchedEffect(isImeVisible) {
+        if (!isImeVisible) focusManager.clearFocus()
+    }
+
+    TextField(
+        value = query,
+        onValueChange = onQueryChange,
+        modifier = modifier.fillMaxWidth(),
+        textStyle = MaterialTheme.typography.bodyLarge,
+        placeholder = {
+            Text(
+                text = stringResource(R.string.search_placeholder),
+                style = MaterialTheme.typography.bodyLarge,
+            )
+        },
+        leadingIcon = {
+            Icon(painter = painterResource(R.drawable.ic_search), contentDescription = null)
+        },
+        singleLine = true,
+        shape = RoundedCornerShape(percent = 50),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = colors.surfaceVariant,
+            unfocusedContainerColor = colors.surfaceVariant,
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+            focusedTextColor = colors.onSurface,
+            unfocusedTextColor = colors.onSurface,
+            cursorColor = colors.onSurface,
+            focusedLeadingIconColor = colors.onSurfaceVariant,
+            unfocusedLeadingIconColor = colors.onSurfaceVariant,
+            focusedPlaceholderColor = colors.onSurfaceVariant,
+            unfocusedPlaceholderColor = colors.onSurfaceVariant,
+        ),
+    )
+}
+
+@Composable
+private fun ErrorState(
+    message: String,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = "!",
+            style = MaterialTheme.typography.headlineMedium.copy(fontSize = 48.sp, lineHeight = 56.sp),
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onBackground,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+@Composable
+private fun GifError.toMessage(): String = when (this) {
+    is GifError.NoInternet -> stringResource(R.string.error_no_internet)
+    is GifError.Api -> stringResource(R.string.error_api, code)
+    is GifError.Unknown -> stringResource(R.string.error_unknown)
+}
+
 @Preview(name = "Light", showBackground = true)
 @Composable
 private fun SearchScreenLightPreview() {
     GifinityTheme(darkTheme = false) {
-        SearchScreen(isDarkTheme = false, onToggleTheme = {})
+        SearchScreen(uiState = SearchUiState(), onQueryChange = {}, isDarkTheme = false, onToggleTheme = {})
     }
 }
 
@@ -104,6 +245,32 @@ private fun SearchScreenLightPreview() {
 @Composable
 private fun SearchScreenDarkPreview() {
     GifinityTheme(darkTheme = true) {
-        SearchScreen(isDarkTheme = true, onToggleTheme = {})
+        SearchScreen(uiState = SearchUiState(), onQueryChange = {}, isDarkTheme = true, onToggleTheme = {})
+    }
+}
+
+@Preview(name = "Error - Light", showBackground = true)
+@Composable
+private fun SearchScreenErrorLightPreview() {
+    GifinityTheme(darkTheme = false) {
+        SearchScreen(
+            uiState = SearchUiState(query = "cats", error = GifError.NoInternet()),
+            onQueryChange = {},
+            isDarkTheme = false,
+            onToggleTheme = {},
+        )
+    }
+}
+
+@Preview(name = "Error - Dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SearchScreenErrorDarkPreview() {
+    GifinityTheme(darkTheme = true) {
+        SearchScreen(
+            uiState = SearchUiState(query = "cats", error = GifError.NoInternet()),
+            onQueryChange = {},
+            isDarkTheme = true,
+            onToggleTheme = {},
+        )
     }
 }
