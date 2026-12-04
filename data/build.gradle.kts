@@ -20,4 +20,6 @@ android {
 
 dependencies {
     implementation(project(":domain"))
+    implementation(libs.androidx.datastore.preferences)
+    implementation(libs.kotlinx.coroutines.core)
 }
