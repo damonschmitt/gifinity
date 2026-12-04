@@ -6,7 +6,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -37,7 +36,6 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -57,10 +55,9 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gifinity.domain.model.Gif
 import com.gifinity.domain.model.GifError
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filter
 import com.gifinity.presentation.R
 import com.gifinity.presentation.theme.GifinityTheme
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 @Composable
 fun SearchRoute(
@@ -100,7 +97,7 @@ fun SearchScreen(
     val systemBars = WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical).asPaddingValues()
     val focusManager = LocalFocusManager.current
     val gridState = rememberSaveable(saver = LazyGridState.Saver) { LazyGridState() }
-    val displayGifs = remember(uiState.gifs) { uiState.gifs.distinctBy { it.id } }
+    val displayGifs = uiState.gifs
 
     LaunchedEffect(gridState, uiState.hasMore, uiState.isLoadingMore, uiState.isInitialLoading) {
         snapshotFlow {
@@ -233,7 +230,6 @@ private fun SearchHeader(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SearchBar(
     query: String,

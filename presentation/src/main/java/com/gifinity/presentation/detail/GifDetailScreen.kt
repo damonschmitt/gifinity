@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -31,8 +30,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -46,7 +45,6 @@ import com.gifinity.presentation.search.ShimmerBox
 import com.gifinity.presentation.theme.GifinityTheme
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GifDetailScreen(
     gif: Gif,
@@ -57,10 +55,9 @@ fun GifDetailScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val link = remember(gif) { gif.shareLink() }
-    val configuration = LocalConfiguration.current
-    val decodeSizePx = remember(configuration.screenWidthDp) {
-        (configuration.screenWidthDp * configuration.densityDpi / 160f).toInt().coerceAtLeast(1)
-    }
+    val linkCopiedMessage = stringResource(R.string.link_copied)
+    val containerWidthPx = LocalWindowInfo.current.containerSize.width
+    val decodeSizePx = containerWidthPx.coerceAtLeast(1)
     val imageModel = remember(gif.id, gif.originalUrl, decodeSizePx) {
         ImageRequest.Builder(context)
             .data(gif.originalUrl.ifBlank { gif.previewUrl })
@@ -150,9 +147,7 @@ fun GifDetailScreen(
                     onClick = {
                         copyLinkToClipboard(context, link)
                         scope.launch {
-                            snackbarHostState.showSnackbar(
-                                context.getString(R.string.link_copied),
-                            )
+                            snackbarHostState.showSnackbar(linkCopiedMessage)
                         }
                     },
                     modifier = Modifier.weight(1f),
@@ -174,7 +169,7 @@ internal fun Gif.shareLink(): String =
     originalUrl.takeIf { it.isNotBlank() } ?: "https://giphy.com/gifs/$id"
 
 private fun formatUsername(username: String): String =
-    if (username.startsWith("@")) username else "@$username"
+    if (username.startsWith('@')) username else "@$username"
 
 private fun copyLinkToClipboard(context: Context, link: String) {
     val clipboard = context.getSystemService(ClipboardManager::class.java)

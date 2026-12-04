@@ -15,7 +15,9 @@ val localProperties = Properties().apply {
 android {
     namespace = "com.gifinity.data"
     compileSdk {
-        version = release(37)
+        version = release(37) {
+            minorApiLevel = 1
+        }
     }
 
     defaultConfig {
@@ -53,5 +55,6 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.okhttp.logging.interceptor)
     implementation(libs.hilt.android)
-    ksp(libs.hilt.compiler)
+    add("ksp", libs.kotlin.metadata.jvm)
+    add("ksp", libs.hilt.compiler)
 }

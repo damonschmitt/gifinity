@@ -23,12 +23,12 @@ data class GifDetailRoute(val gifPayload: String)
 
 private fun Gif.encodeForNavigation(): GifDetailRoute {
     val json = NavJson.encodeToString(this)
-    val encoded = Base64.encodeToString(json.toByteArray(Charsets.UTF_8), Base64.URL_SAFE or Base64.NO_WRAP)
+    val encoded = Base64.encodeToString(json.encodeToByteArray(), Base64.URL_SAFE or Base64.NO_WRAP)
     return GifDetailRoute(encoded)
 }
 
 private fun GifDetailRoute.decodeGif(): Gif {
-    val json = String(Base64.decode(gifPayload, Base64.URL_SAFE), Charsets.UTF_8)
+    val json = Base64.decode(gifPayload, Base64.URL_SAFE).decodeToString()
     return NavJson.decodeFromString<Gif>(json)
 }
 

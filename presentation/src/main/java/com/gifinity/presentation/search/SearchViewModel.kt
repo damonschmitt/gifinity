@@ -6,9 +6,7 @@ import com.gifinity.domain.model.Gif
 import com.gifinity.domain.model.GifError
 import com.gifinity.domain.usecase.SearchGifsUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
@@ -18,16 +16,18 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlin.time.Duration.Companion.milliseconds
 import javax.inject.Inject
 
-@OptIn(FlowPreview::class)
+private val SearchDebounce = 400.milliseconds
+
 @HiltViewModel
 class SearchViewModel @Inject constructor(
     private val searchGifs: SearchGifsUseCase,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SearchUiState())
-    val uiState: StateFlow<SearchUiState> = _uiState.asStateFlow()
+    val uiState = _uiState.asStateFlow()
 
     private val query = MutableStateFlow("")
 
@@ -36,10 +36,10 @@ class SearchViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             query
-                .debounce(DEBOUNCE_MILLIS)
-                .map { it.trim() }
+                .debounce(SearchDebounce)
+                .map(String::trim)
                 .distinctUntilChanged()
-                .collectLatest { search(it) }
+                .collectLatest(::search)
         }
     }
 
@@ -51,11 +51,9 @@ class SearchViewModel @Inject constructor(
     fun loadMore() {
         val state = _uiState.value
         if (!state.hasMore || state.isLoadingMore || state.isInitialLoading) return
-        val queryText = state.query.trim()
-        if (queryText.isEmpty() || state.gifs.isEmpty()) return
-
         val offsetAtRequest = state.nextOffset
-        val activeQuery = queryText
+        val activeQuery = state.query.trim()
+        if (activeQuery.isEmpty() || state.gifs.isEmpty()) return
 
         _uiState.update { it.copy(isLoadingMore = true, error = null) }
 
@@ -79,7 +77,7 @@ class SearchViewModel @Inject constructor(
                         _uiState.update {
                             it.copy(
                                 isLoadingMore = false,
-                                gifs = uniqueGifs(mergeGifs(it.gifs, page.gifs)),
+                                gifs = uniqueGifs(it.gifs + page.gifs),
                                 nextOffset = page.nextOffset,
                                 hasMore = page.hasMore,
                                 error = null,
@@ -94,8 +92,8 @@ class SearchViewModel @Inject constructor(
         }
     }
 
-    private suspend fun search(query: String) {
-        if (query.isEmpty()) {
+    private suspend fun search(searchQuery: String) {
+        if (searchQuery.isEmpty()) {
             _uiState.update {
                 it.copy(
                     isInitialLoading = false,
@@ -120,7 +118,7 @@ class SearchViewModel @Inject constructor(
             )
         }
 
-        searchGifs(query)
+        searchGifs(searchQuery)
             .onSuccess { page ->
                 _uiState.update {
                     it.copy(
@@ -146,13 +144,5 @@ class SearchViewModel @Inject constructor(
             }
     }
 
-    private fun mergeGifs(existing: List<Gif>, newPage: List<Gif>): List<Gif> =
-        existing + newPage
-
-    private fun uniqueGifs(gifs: List<Gif>): List<Gif> =
-        gifs.distinctBy { it.id }
-
-    private companion object {
-        const val DEBOUNCE_MILLIS = 400L
-    }
+    private fun uniqueGifs(gifs: List<Gif>) = gifs.distinctBy { it.id }
 }

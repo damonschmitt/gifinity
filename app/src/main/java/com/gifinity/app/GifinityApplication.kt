@@ -2,6 +2,7 @@ package com.gifinity.app
 
 import android.app.Application
 import android.os.Build
+import android.os.Build.VERSION_CODES
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.decode.GifDecoder
@@ -19,7 +20,7 @@ class GifinityApplication : Application(), ImageLoaderFactory {
                 .build()
         }
         .components {
-            if (Build.VERSION.SDK_INT >= 28) {
+            if (Build.VERSION.SDK_INT >= VERSION_CODES.P) {
                 add(ImageDecoderDecoder.Factory())
             } else {
                 add(GifDecoder.Factory())

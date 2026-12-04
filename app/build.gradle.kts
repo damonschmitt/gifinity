@@ -1,3 +1,7 @@
+import com.android.build.api.variant.DeviceTestBuilder
+import com.android.build.api.variant.HasAndroidTestBuilder
+import com.android.build.api.variant.HasDeviceTestsBuilder
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -8,7 +12,9 @@ plugins {
 android {
     namespace = "com.gifinity.app"
     compileSdk {
-        version = release(37)
+        version = release(37) {
+            minorApiLevel = 1
+        }
     }
 
     defaultConfig {
@@ -18,7 +24,6 @@ android {
         versionCode = 1
         versionName = "1.0"
 
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
@@ -35,6 +40,17 @@ android {
     }
     buildFeatures {
         compose = true
+    }
+}
+
+androidComponents {
+    beforeVariants(selector().all()) { variantBuilder ->
+        if (variantBuilder is HasAndroidTestBuilder) {
+            variantBuilder.enableAndroidTest = false
+        }
+        if (variantBuilder is HasDeviceTestsBuilder) {
+            variantBuilder.deviceTests[DeviceTestBuilder.ANDROID_TEST_TYPE]?.enable = false
+        }
     }
 }
 
@@ -62,12 +78,10 @@ dependencies {
     implementation(libs.hilt.android)
     implementation(libs.coil)
     implementation(libs.coil.gif)
-    ksp(libs.hilt.compiler)
+    annotationProcessor(libs.kotlin.metadata.jvm)
+    add("ksp", libs.kotlin.metadata.jvm)
+    add("ksp", libs.hilt.compiler)
     testImplementation(libs.junit)
-    androidTestImplementation(platform(libs.androidx.compose.bom))
-    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
-    androidTestImplementation(libs.androidx.espresso.core)
-    androidTestImplementation(libs.androidx.junit)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }

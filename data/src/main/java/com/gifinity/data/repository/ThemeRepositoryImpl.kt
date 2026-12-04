@@ -19,7 +19,7 @@ class ThemeRepositoryImpl @Inject constructor(
     @ApplicationContext context: Context,
 ) : ThemeRepository {
 
-    private val dataStore = context.applicationContext.settingsDataStore
+    private val dataStore = context.settingsDataStore
 
     override val themeMode: Flow<ThemeMode> = dataStore.data.map { preferences ->
         preferences[THEME_MODE_KEY]

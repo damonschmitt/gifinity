@@ -9,7 +9,9 @@ plugins {
 android {
     namespace = "com.gifinity.presentation"
     compileSdk {
-        version = release(37)
+        version = release(37) {
+            minorApiLevel = 1
+        }
     }
 
     defaultConfig {
@@ -47,6 +49,7 @@ dependencies {
     implementation(libs.coil.gif)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.kotlinx.serialization.json)
-    ksp(libs.hilt.compiler)
+    add("ksp", libs.kotlin.metadata.jvm)
+    add("ksp", libs.hilt.compiler)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }
